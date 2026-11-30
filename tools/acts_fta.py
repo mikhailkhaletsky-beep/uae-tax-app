@@ -7,6 +7,7 @@ the publication dates shown in the file name or on the cover (month only where o
 import re
 
 import copy
+import datetime
 
 T_RES = "Tax residency and nexus"
 T_EXE = "Exempt persons"
@@ -164,6 +165,14 @@ TP_GUIDES = [
     ("TPGTR1", "2024-10", "Tax Resident and Tax Residency Certificate", "Tax Resident and Tax Residency Certificate"),
 ]
 
+# New editions of a guide. The FTA keeps the guide code, so the row in GUIDES stays as the first (now archived) edition and each later
+# edition is added here, oldest first: (source key, issued). The last one is the current edition; the earlier ones stay readable, are
+# listed in the version log and can be compared. TO ADD ONE: PDF in sources/pdf/<key>_EN-FTA.pdf, address in sources/urls.json, one row
+# below, then python3 tools/parse_guides.py <key>_EN-FTA, qa.py, build.py.
+GUIDE_EDITIONS = {
+    "CTGTGR1": [("CTGTGR1-2026", "2026-11")],
+}
+
 # Parser settings of single guides (see guideparse.py): qbox = question boxes; boxtables = tables drawn inside shaded "Example" boxes;
 # figs = drawings shown as pictures (page, bbox in PDF points, file in site/img, "white" = grey of the box becomes white, alt text, text version
 # as [(nesting level, text)]); fixes = [(text as parsed, text as it should read)] for a formula written as a fraction, a word broken by a narrow
@@ -200,7 +209,38 @@ FSI_PE_TEXT = [
     (0, "Company G: Country Y."),
     (0, "Company G pays Interest (Interest payment) to the UAE PE."),
 ]
+# ruled = pages with a table that has many blank cells (the timeline table of the Tax Groups guide), read from its border lines.
+def _fig(page, bbox, n, alt, text):
+    return dict(page=page, bbox=bbox, src=f"ctgtgr1-2026-ex{n}.png", white=True, alt="Diagram. " + alt + " A text version follows.",
+                text=[(0, t) for t in text])
+
+
+TGR_FIGS = [
+    _fig(25, (80, 322, 525, 530), 1, "A foreign parent company with resident subsidiaries forming two Tax Groups.", [
+        "Company F (outside the UAE) holds 100% of Company E and 100% of Company D (both in the UAE).",
+        "Tax Group 1: Company E holds 100% of Company A, Company B and Company C.",
+        "Tax Group 2: Company D holds 100% of Company G."]),
+    _fig(28, (80, 276, 515, 455), 2, "Legal ownership of shares and an agreement to transfer economic ownership.", [
+        "Company H holds 80% and Company K holds 20% of Company J.",
+        "Label in the figure: Agreement to transfer economic ownership of Company B shares held by Company C."]),
+    _fig(31, (80, 308, 515, 495), 4, "Indirect ownership through an entity that is not a Subsidiary.", [
+        "Company N holds 100% of Company P.", "Company P holds 100% of Company Q."]),
+    _fig(32, (80, 181, 515, 345), 5, "Indirect ownership.", [
+        "Company R holds 90% of Company S and 80% of Company T.", "Third parties hold 20% of Company T.",
+        "Company T holds 10% of Company S."]),
+    _fig(33, (80, 100, 515, 280), 6, "Entities held through non-wholly owned Subsidiaries.", [
+        "Company A holds 95% of Company B.", "Company B holds 95% of Company C.",
+        "Possible Tax Groups: Company A with Company B, or Company B with Company C."]),
+    _fig(34, (80, 100, 515, 285), 7, "Direct and indirect shareholding in a Subsidiary, within a Tax Group.", [
+        "Company D holds 95% of Company E and 50% of Company F.", "Company E holds 50% of Company F."]),
+    _fig(35, (80, 100, 515, 300), 8, "Transfer of shares between members of a Tax Group.", [
+        "Company G holds 100% of Company H and 100% of Company J.",
+        "Company H holds 95% of Company K; Company J holds 95% of Company K after the transfer.",
+        "Label of the arrow from Company H to Company J: Transfer of Company D shares."]),
+]
+
 GUIDE_CFG = {
+    "CTGTGR1-2026": dict(boxtables=True, ruled=(51, 52, 53, 54), figs=TGR_FIGS),
     "CTGTXR1": dict(qbox=True),
     "CTGEPX1": dict(
         boxtables=True, boxjoin=True,
@@ -280,6 +320,24 @@ def _edition(src, issued, **kw):
     return ed
 
 
+def _month(iso):
+    return datetime.date.fromisoformat(iso[:7] + "-01").strftime("%B %Y")
+
+
+def _add_editions(a, code, first_issued):
+    rows = [(code, first_issued)] + GUIDE_EDITIONS[code]
+    eds = []
+    for i, (src, issued) in enumerate(rows):
+        cur = i == len(rows) - 1
+        ed = _edition(f"{src}_EN-FTA", issued, fmt="guide", gcfg=copy.deepcopy(GUIDE_CFG.get(src)))
+        ed.update(id=issued[:7], issued=issued, current=cur, short=_month(issued),
+                  label=f"Edition of {_month(issued)}, as published by the Federal Tax Authority"
+                        + ("" if cur else f" (replaced by the edition of {_month(rows[i + 1][1])})"))
+        eds.append(ed)
+    a["editions"] = eds
+    a["issued"] = rows[-1][1]
+
+
 def build():
     import guideparse as GP
     acts = []
@@ -323,6 +381,8 @@ def build():
             issued=issued, effective="", en_only=True, guide=True,
             editions=[_edition(f"{code}_EN-FTA", issued, fmt="guide", gcfg=copy.deepcopy(GUIDE_CFG.get(code)))],
         )
+        if code in GUIDE_EDITIONS:
+            _add_editions(a, code, issued)
         acts.append(a)
     for code, issued, name, title in TP_GUIDES:
         a = dict(

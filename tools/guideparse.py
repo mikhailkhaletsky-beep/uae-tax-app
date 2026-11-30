@@ -258,6 +258,8 @@ class Doc:
             info["tables"] = self.find_tables(page, info["boxes"])
             if self.cfg.get("boxtables"):
                 info["tables"] += self.find_box_tables(page, info["boxes"])
+            if pi + 1 in self.cfg.get("ruled", ()):    # a table with many blank cells, read from its border lines (the whole page as a "box")
+                info["tables"] += self.find_box_tables(page, [(60, 60, page.width - 60, page.height - 57)])
             info["figs"] = [f for f in self.cfg.get("figs", []) if f["page"] == pi + 1]
             for f in info["figs"]:                      # a drawing that is shown as a picture: the text lines inside it are dropped
                 x0, t0, x1, b0 = f["bbox"]

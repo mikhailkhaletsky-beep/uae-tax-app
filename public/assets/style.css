@@ -121,6 +121,7 @@ h1,h2,h3,h4{line-height:1.25}
 .art-h a.prevlink{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:2px;opacity:.85}
 .art-h a.prevlink:hover,.art-h .prevlink a:hover{color:var(--link);opacity:1}
 .art-h .prevlink a{color:inherit}
+.art-h .prevlink.gprev{white-space:normal}
 .disc{margin:16px 0 4px}
 .provenance{margin-top:30px;padding-top:12px;border-top:1px solid var(--line)}
 

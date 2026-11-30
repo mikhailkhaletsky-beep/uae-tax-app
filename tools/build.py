@@ -15,6 +15,7 @@ from collections import defaultdict, Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import acts_data as A  # noqa: E402
 import model as M  # noqa: E402
+import guidecmp as G
 
 ROOT = M.ROOT
 OUT = os.path.join(ROOT, "public")
@@ -451,9 +452,11 @@ def render_guide(doc, aid, ed, collect=False):
             toc.append(("chapter" if lvl == 1 else ("subchapter" if lvl == 2 else "gl3"), s["id"], (f"{label} " if label else "") + s["title"]))
         back = f"<!--BACK:{aid}:{s['id']}-->" if is_cur else ""
         num = f'<span class="art-n">{esc(shown)}</span> ' if shown else ""
+        other = GLINKS.get((aid, page_ed), {}).get(s["id"])
+        other = f' <span class="prevlink gprev">({other})</span>' if other else ""
         parts.append(
             f'<section class="art gsec g{lvl}" id="{s["id"]}"><{tag} class="art-h"><a class="anchor" href="#{s["id"]}" aria-label="Link to {esc(ctx[1])}">#</a>'
-            f'{num}<span class="art-t">{esc(s["title"])}</span></{tag}>{back}{body}</section>')
+            f'{num}<span class="art-t">{esc(s["title"])}</span>{other}</{tag}>{back}{body}</section>')
     notes = ""
     allnotes = dict(doc["notes"])
     allnotes.update(doc["leftover"])
@@ -550,6 +553,54 @@ def build_prev():
 
 
 build_prev()
+
+
+# Guides with several editions. Every section of an older edition and of the current one is linked to the section that
+# answers to it in the other (matched by title, see guidecmp.py: the FTA renumbers sections), and to the comparison.
+GLINKS = {}      # (act id, edition id) -> {section id: html shown after the heading}
+
+
+def sec_name(x):
+    return f"Section {x['label']}" if x["label"] else f"“{x['title']}”"
+
+
+def build_guide_links():
+    for aid in ORDER:
+        a = ACTS[aid]
+        if not a.get("guide") or len(a["editions"]) < 2:
+            continue
+        eds = sorted_editions(a)
+        cur = current_ed(a)
+        for old in eds:
+            if old["id"] == cur["id"]:
+                continue
+            so, sn = DOCS[(aid, old["id"])]["sections"], DOCS[(aid, cur["id"])]["sections"]
+            pairs = G.match(so, sn)
+            cmp = compare_url(aid, old["id"], cur["id"])
+            back, fwd = {}, {}
+            for x, y in pairs:
+                diff = f'<a href="{cmp}#{y["id"]}">see changes</a>' if G.changed(x, y) else "text unchanged"
+                fwd[y["id"]] = f'<a href="{act_url(aid, old["id"])}#{x["id"]}">{esc(old["short"])}: {esc(sec_name(x))}</a> · {diff}'
+                back[x["id"]] = f'<a href="{act_url(aid)}#{y["id"]}">{esc(cur["short"])}: {esc(sec_name(y))}</a> · {diff}'
+            for y in sn:
+                fwd.setdefault(y["id"], f'<a href="{cmp}#{y["id"]}">no section with this title in {esc(old["short"])}</a>')
+            near = None                       # for a section without a counterpart: the nearest one above it that has one
+            matched = {x["id"]: y for x, y in pairs}
+            stack = []
+            for x in so:
+                while stack and stack[-1][0] >= x["lvl"]:
+                    stack.pop()
+                if x["id"] not in back:
+                    near = next((matched[i] for _, i in reversed(stack) if i in matched), None)
+                    see = f' · see <a href="{act_url(aid)}#{near["id"]}">{esc(sec_name(near))}</a>' if near else ""
+                    back[x["id"]] = f'<a href="{cmp}#old-{x["id"]}">no section with this title in {esc(cur["short"])}</a>{see}'
+                stack.append((x["lvl"], x["id"]))
+            GLINKS[(aid, old["id"])] = back
+            if old is eds[-2]:                # the current page points to the edition just before it
+                GLINKS[(aid, cur["id"])] = fwd
+
+
+build_guide_links()
 
 
 def prev_link_html(aid, ed_id, art_id, label):
@@ -796,8 +847,9 @@ def tabs(aid, ed_id, active):
     return f'<ul class="tabs">{lis}</ul>'
 
 
-def meta_block(a):
-    rows = [("Type", A.type_label(a)), ("Issued", fmt_date(a["issued"])), ("In effect", fmt_date(a["effective"]))]
+def meta_block(a, ed=None):
+    issued = (ed or {}).get("issued") or a["issued"]          # editions of a guide have their own dates of issue
+    rows = [("Type", A.type_label(a)), ("Issued", fmt_date(issued)), ("In effect", fmt_date(a["effective"]))]
     rows.append(("Topics", ", ".join(a["topics"])))
     cells = "".join(f'<div><dt>{k}</dt><dd>{esc(v)}</dd></div>' for k, v in rows if v)
     return f'<dl class="meta">{cells}</dl>'
@@ -829,9 +881,16 @@ def act_header(aid, ed_id, active_tab):
     if cur:
         ed = ed_by_id(a, ed_id or cur["id"])
         ed_line = f'<p class="edline">{esc(ed["label"])}</p>'
+        if a.get("guide") and len(a["editions"]) > 1 and ed["id"] == cur["id"]:
+            prev = sorted_editions(a)[-2]
+            ed_line += (f'<p class="edline">Previous edition: <a href="{act_url(aid, prev["id"])}">{esc(prev["short"])}</a> · '
+                        f'<a href="{compare_url(aid, prev["id"], cur["id"])}">What changed</a></p>')
+    chip = status_chip(a)
+    if a.get("guide") and cur and ed_id and ed_id != cur["id"]:      # "Current" belongs to the newer edition of the guide
+        chip = '<span class="chip arch">Archived</span>'
     return (f'<div class="act-head"><p class="crumb"><a href="/search/">All acts</a> / {esc(A.type_label(a))}</p>'
             f'<h1>{esc(a["short"])}</h1><p class="sub">{esc(a["title"])}</p>'
-            f'<div class="chips">{status_chip(a)}{switch}</div>{ed_line}{"".join(banners)}{meta_block(a)}{tabs(aid, ed_id, active_tab)}</div>')
+            f'<div class="chips">{chip}{switch}</div>{ed_line}{"".join(banners)}{meta_block(a, ed_by_id(a, ed_id or cur["id"]) if cur else None)}{tabs(aid, ed_id, active_tab)}</div>')
 
 
 def edition_box(a, ed):
@@ -978,7 +1037,7 @@ def render_versions_page(aid):
             sup = f'<br><small>Superseded: {esc(e["until"])}</small>' if e.get("until") else ""
             rows.append(f'<tr><td>{esc(e["applies"])}</td><td><b>{amb}</b>{recon}{sup}</td><td>{st}</td><td>{view}{ar}</td></tr>')
         else:
-            rows.append(f'<tr><td>{fmt_date(e["date"])}</td><td>{esc(e["label"])}{"<br><small>" + esc(e.get("note", "")) + "</small>" if e.get("note") else ""}</td><td>{st}</td><td>{view}{ar}</td></tr>')
+            rows.append(f'<tr><td>{fmt_date(e.get("issued") or e["date"])}</td><td>{esc(e["label"])}{"<br><small>" + esc(e.get("note", "")) + "</small>" if e.get("note") else ""}</td><td>{st}</td><td>{view}{ar}</td></tr>')
     cmp = ""
     if len(eds) > 1:
         links = []
@@ -1203,7 +1262,68 @@ def render_compare_tables(aid, e1, e2):
     return page(f"Compare editions – {a['short']}", body, active=aid)
 
 
+def render_compare_guide(aid, e1, e2):
+    """Redline of two editions of a guide: sections are matched by title, tables are compared row by row."""
+    a = ACTS[aid]
+    so, sn = DOCS[(aid, e1["id"])]["sections"], DOCS[(aid, e2["id"])]["sections"]
+    was = {y["id"]: x for x, y in G.match(so, sn)}
+    matched = {x["id"] for x in was.values()}
+
+    def head_of(s, title, chip, kind, links):
+        num = f'<span class="art-n">{esc(s["label"])}</span> ' if s["label"] else ""
+        return (f'<h3 class="art-h">{num}<span class="art-t">{title}</span> <span class="chip {kind}">{chip}</span>'
+                f' <span class="prevlink gprev">({links})</span></h3>')
+
+    def link(ed, s):
+        return f'<a href="{act_url(aid, ed["id"])}#{s["id"]}">{esc(ed["short"])}: {esc(sec_name(s))}</a>'
+
+    def whole(s, tag):
+        return "".join(para_html(k, f"<{tag}>{esc(t)}</{tag}>", lvl) for k, t, lvl in G.paras(s))
+
+    pieces, toc, unchanged = [], [], []
+    n_add = n_chg = 0
+    for y in sn:
+        x = was.get(y["id"])
+        name = (y["label"] + " " if y["label"] else "") + y["title"]
+        if x is None:
+            n_add += 1
+            toc.append(("article", y["id"], name + " (new)"))
+            pieces.append(f'<section class="art" id="{y["id"]}">{head_of(y, "<ins>" + esc(y["title"]) + "</ins>", "new", "ok", link(e2, y))}{whole(y, "ins")}</section>')
+        elif G.changed(x, y):
+            n_chg += 1
+            toc.append(("article", y["id"], name))
+            title = word_diff(x["title"], y["title"]) if x["title"] != y["title"] else esc(y["title"])
+            body = diff_paragraphs(G.paras(x), G.paras(y))[0]
+            pieces.append(f'<section class="art" id="{y["id"]}">{head_of(y, title, "changed", "warn", link(e1, x) + " · " + link(e2, y))}{body}</section>')
+        else:
+            unchanged.append((x, y))
+    gone = [x for x in so if x["id"] not in matched]
+    if gone:
+        pieces.append(f'<h2>Sections of the {esc(e1["short"])} edition with no section of the same title in {esc(e2["short"])}</h2>'
+                      '<p>Their subject may be covered elsewhere in the newer edition under another heading.</p>')
+        for x in gone:
+            toc.append(("article", "old-" + x["id"], (x["label"] + " " if x["label"] else "") + x["title"] + f' ({e1["short"]} only)'))
+            pieces.append(f'<section class="art" id="old-{x["id"]}">{head_of(x, "<del>" + esc(x["title"]) + "</del>", "old only", "bad", link(e1, x))}{whole(x, "del")}</section>')
+    unch = ""
+    if unchanged:
+        lis = "".join(f'<li id="{y["id"]}">{link(e2, y)} (in {link(e1, x)}) – {esc(y["title"])}</li>' for x, y in unchanged)
+        unch = f'<details class="unch"><summary>Sections with unchanged text ({len(unchanged)})</summary><ul>{lis}</ul></details>'
+    summary = (f'<p class="cmp-sum"><b>{n_chg}</b> sections changed, <b>{n_add}</b> new, <b>{len(gone)}</b> only in {esc(e1["short"])}; '
+               f'<b>{len(unchanged)}</b> with unchanged text.</p>')
+    note = ('<p class="banner warn">The FTA renumbered sections, so they are matched by their titles. Text and tables are compared; '
+            'footnotes and diagrams are not. The FTA lists the main amendments in the “Updates and Amendments” section of the newer edition.</p>')
+    legend = '<p class="legend"><del>deleted text</del> &nbsp; <ins>added text</ins></p>'
+    head = (f'<div class="act-head"><p class="crumb"><a href="{act_url(aid, None, "versions")}">&larr; Versions of {esc(a["short"])}</a></p>'
+            f'<h1>Compare editions</h1><p class="sub">{esc(a["short"])}</p>'
+            f'<p class="edline"><b>From:</b> <a href="{act_url(aid, e1["id"])}">{esc(e1["label"])}</a><br>'
+            f'<b>To:</b> <a href="{act_url(aid, e2["id"])}">{esc(e2["label"])}</a></p></div>')
+    body = f'<article class="doc">{head}{summary}{note}{legend}{unch}<div class="text">{"".join(pieces)}</div></article>'
+    return page(f"Compare editions – {a['short']}", body, active=aid, toc=toc)
+
+
 def render_compare(aid, e1, e2):
+    if ACTS[aid].get("guide"):
+        return render_compare_guide(aid, e1, e2)
     if e1.get("tables_only") or e2.get("tables_only"):
         return render_compare_tables(aid, e1, e2)
     a = ACTS[aid]

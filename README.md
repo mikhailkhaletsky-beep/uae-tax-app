@@ -59,6 +59,16 @@ python3 tools/build.py    # writes ./public
 2. Add the act or the new edition in `tools/acts_data.py` (the previous edition stays as an archived one: `current=False`).
 3. Run `qa.py`, then `build.py`, check the page, commit and push. Cloudflare publishes automatically (about one to two minutes).
 
+## Add a new edition of an FTA guide
+
+1. Put the new PDF in `sources/pdf/` under its own key (for example `CTGTGR1-2026_EN-FTA.pdf`), keeping the old file, and add its address to `sources/urls.json`.
+2. Add one row `(key without "_EN-FTA", "yyyy-mm")` for the guide's code in `GUIDE_EDITIONS` in `tools/acts_fta.py`; add layout settings to `GUIDE_CFG` if needed.
+3. Run `qa.py`, then `build.py`, check the page and the comparison, commit and push.
+
+The newest edition is the current one; the older ones stay at `/acts/<guide>/v/<edition>/`. The FTA renumbers sections between editions, so
+`tools/guidecmp.py` matches them by title (and renamed ones by their text): each section heading links to its counterpart in the other edition, and
+the comparison page shows changed, new and removed sections (footnotes and diagrams are not compared).
+
 ## Add a new compilation of FTA Private Clarifications
 
 The FTA publishes new compilations from time to time (the file "Summary of FTA Private Clarifications ...").
