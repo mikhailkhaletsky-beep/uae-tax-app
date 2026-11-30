@@ -578,9 +578,13 @@ class Builder:
                     m = re.match(r"^(\d{1,2})\s+(?=\S)", l.text)
                     if m and m.group(1) in self.endnotes:
                         m = None
+                if self.cfg.get("endnum"):         # the note number is typed as "1." in the text size
+                    m = m or re.match(r"^(1)\.(?:\s+|$)", l.text)
+                    if m and state == 1 and m.group(1) == "1":
+                        state = 2
                 if m and (state == 2 or (l.size < self.d.body and int(m.group(1)) == 1)):
                     cur = m.group(1)
-                    self.endnotes[cur] = clean(l.text[m.end():])
+                    self.endnotes[cur] = clean(l.text[m.end():]).strip()
                     state = 2
                     continue
                 if state == 2 and cur:
@@ -829,7 +833,7 @@ class Builder:
             H = p["H"]
             lines = [l for l in p["lines"] if not in_table(l, p["tables"])]
             # footnotes: text smaller than the body in the lower part of the page; each starts with its number (a larger digit at the left)
-            zone = [l for l in lines if l.top > H * 0.8 and any(
+            zone = [l for l in lines if l.top > H * self.cfg.get("ftop", 0.8) and any(
                 w["size"] <= d.body - 1.5 and w["size"] >= 8.5 for w in l.words if not w.get("marker"))]
             if zone:
                 allw = [w for l in zone for w in l.words]
@@ -837,7 +841,7 @@ class Builder:
                 txtsz = txtsz[0][0] if txtsz else 9
 
                 def is_num(w):
-                    return w["text"].isdigit() and w["x0"] < 70 and (w.get("marker") or abs(w["size"] - txtsz) > 1.5)
+                    return w["text"].isdigit() and w["x0"] < 70 and (w.get("marker") or abs(w["size"] - txtsz) > self.cfg.get("numdiff", 1.5))
                 zw = sorted(allw, key=lambda w: (w["top"], w["x0"]))
                 starts = sorted((w["top"], w["text"]) for w in zw if is_num(w))
                 parts = {n: [] for _, n in starts}

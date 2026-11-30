@@ -136,6 +136,10 @@ CLARIFICATIONS = [
      "Downward adjustments made by a Taxable Person in the Tax Return to comply with the Corporate Tax Law"),
     (12, "2026-07-30", "AT1 instruments of banks", T_INC,
      "Corporate Tax treatment of payments made in respect of Additional Tier 1 instruments by banks"),
+    (13, "2026-11", "Tax Loss transfer: 75% ownership", T_REL,
+     "Ownership interest requirement for the transfer of Tax Losses under Article 38(1)(c) of the Corporate Tax Law"),
+    (14, "2026-11", "Tax Loss transfer: continuity of ownership", T_REL,
+     "Continuity of ownership interest requirement for the transfer of Tax Losses under Article 38(1)(d) of the Corporate Tax Law"),
     ("TAXP010", "2026-10-02", "Free Zones and Designated Zones (CT, VAT, Excise)", T_FZ,
      "Free Zones and Designated Zones for Tax Purposes"),
 ]
@@ -149,6 +153,8 @@ BULLETINS = [
      {"37": "Tax Losses", "38": "Tax Losses", "39": "Tax Losses"}),
     ("CTTB-SBR", "2026-07-30", "Small Business", T_REL, "Basic Tax Information Bulletin: Small Business",
      {"21": "Small Business Relief"}),
+    ("CTTB-FF", "2026-11", "Family Foundations", T_INV, "Basic Tax Information Bulletin: Treatment of a Family Foundation",
+     {"17": "Family Foundation"}),
 ]
 
 # --------------------------------------------------------------------------------------------- Tax Procedures Guides
@@ -235,6 +241,34 @@ GUIDE_CFG = {
     ),
 }
 
+# Own parser settings of single Public Clarifications and Tax Bulletins (added to CLAR_CFG / BULLETIN_CFG): endnum = the number of the
+# end note is typed as "1."; xmax = the English column is a little wider; ftop / numdiff = where the footnotes of a bulletin start and
+# how much smaller their numbers are than their text.
+CTP013_ALT = ("Diagram. Mr. C holds 50% of Company A and 50% of Company B; Mr. D holds the other 50% of Company A and 50% of "
+              "Company B. A text version follows.")
+CLAR_EXTRA = {
+    "CTP013": dict(
+        endnum=True,
+        figs=[dict(page=2, bbox=(80, 573, 305.8, 714), src="ctp013-ex.png", alt=CTP013_ALT, text=[
+            (0, "Mr. C: 50% of Company A and 50% of Company B."),
+            (0, "Mr. D: 50% of Company A and 50% of Company B.")])],
+        fixes=[("(or vice versa). This Public Clarification issued", "(or vice versa).\n\nThis Public Clarification issued"),
+               ("purposes. These examples are only", "purposes.\n\nThese examples are only"),
+               ("Non - Resident", "Non-Resident")],
+    ),
+    "CTP014": dict(
+        endnum=True, xmax=0.51,
+        fixes=[("to Company D .", "to Company D."),
+               ("Taxable Income However, if Company A", "Taxable Income.\n\nHowever, if Company A"),
+               ("Taxable Income. However, if Company A", "Taxable Income.\n\nHowever, if Company A"),
+               ("purposes. These examples are only", "purposes.\n\nThese examples are only"),
+               ("defines the following terms as: \u201cCorporate Tax", "defines the following terms as:\n\n\u201cCorporate Tax")],
+    ),
+}
+BULLETIN_EXTRA = {
+    "CTTB-FF": dict(ftop=0.78, numdiff=0.5, marker_max=9.2),
+}
+
 PUBLISHER = "Federal Tax Authority"
 
 
@@ -304,7 +338,7 @@ def build():
             id=f"FTAC-{code}", slug=code.lower(), group="fta", sub="clarification", short=f"Public Clarification {code}", code=code, numlabel=code,
             name=name, subject=title, title=f"Public Clarification {code}: {title}", topics=[topic], status="in_force", status_label="Current",
             issued=issued, effective="", en_only=True, guide=True,
-            editions=[_edition(f"{code}_EN-FTA", issued, fmt="guide", gcfg=dict(GP.CLAR_CFG))],
+            editions=[_edition(f"{code}_EN-FTA", issued, fmt="guide", gcfg=dict(GP.CLAR_CFG, **copy.deepcopy(CLAR_EXTRA.get(code, {}))))],
         )
         acts.append(a)
     for key, issued, name, topic, title, links in BULLETINS:
@@ -312,7 +346,7 @@ def build():
             id=f"FTAB-{key}", slug=key.lower(), group="fta", sub="bulletin", short=f"Tax Bulletin: {name}", numlabel="Bulletin",
             name=name, subject=title, title=title, topics=[topic], status="in_force", status_label="Current",
             issued=issued, effective="", en_only=True, guide=True, law_links=links,
-            editions=[_edition(f"{key}_EN-FTA", issued, fmt="guide", gcfg=dict(GP.BULLETIN_CFG))],
+            editions=[_edition(f"{key}_EN-FTA", issued, fmt="guide", gcfg=dict(GP.BULLETIN_CFG, **BULLETIN_EXTRA.get(key, {})))],
         )
         acts.append(a)
     for key, issued, upto, title in PRIVATE:

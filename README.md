@@ -15,7 +15,7 @@ Static website: no server, no database, no build step on the host. The finished 
 - Cabinet Decisions made under the Law (17 acts).
 - Ministerial Decisions of the Ministry of Finance (34 acts, English only; `tools/acts_mof.py`).
 - Federal Tax Authority acts (English only; `tools/acts_fta.py`): FTA Decisions (14 loaded, No. 16 of 2023 listed as pending),
-  24 guides (Corporate Tax Guides and Top-up Tax Guides) and 12 Public Clarifications (CTP001-CTP012). Guides and Public Clarifications are
+  24 guides (Corporate Tax Guides and Top-up Tax Guides) and 15 Public Clarifications (CTP001-CTP014 and TAXP010) and 3 Tax Bulletins. Guides and Public Clarifications are
   parsed from the PDF layout by `tools/guideparse.py` into headings, paragraphs, tables and footnotes; the result is cached in
   `sources/parsed/` (`python3 tools/parse_guides.py -f` makes the caches again, a few minutes; `python3 tools/parse_guides.py CTGFSI1_EN-FTA -f`
   makes one). A guide with an unusual layout gets its own settings in `GUIDE_CFG` in `tools/acts_fta.py`: `qbox` (question boxes), `boxtables`
