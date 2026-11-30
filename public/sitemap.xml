@@ -12,6 +12,7 @@
 <url><loc>https://corp.uaetax.app/acts/cd-10-2024/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-100-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-100-2023/arabic/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/cd-100-2023/compare-with/cd-55-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-100-2023/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-100-2023/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-116-2022/</loc></url>
@@ -28,10 +29,12 @@
 <url><loc>https://corp.uaetax.app/acts/cd-215-2025/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-34-2025/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-34-2025/arabic/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/cd-34-2025/compare-with/cd-81-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-34-2025/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-34-2025/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-35-2025/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-35-2025/arabic/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/cd-35-2025/compare-with/cd-56-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-35-2025/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-35-2025/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/cd-37-2023/</loc></url>
@@ -240,6 +243,7 @@
 <url><loc>https://corp.uaetax.app/acts/ftad-13-2023/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/ftad-13-2023/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/ftad-15-2026/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/ftad-15-2026/compare-with/ftad-7-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/ftad-15-2026/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/ftad-15-2026/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/ftad-16-2023/</loc></url>
@@ -315,6 +319,7 @@
 <url><loc>https://corp.uaetax.app/acts/md-173-2025/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-173-2025/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-229-2025/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/md-229-2025/compare-with/md-265-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-229-2025/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-229-2025/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-230-2025/</loc></url>
@@ -330,15 +335,18 @@
 <url><loc>https://corp.uaetax.app/acts/md-261-2024/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-261-2024/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-265-2023/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/md-265-2023/compare-with/md-139-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-265-2023/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-265-2023/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-27-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-27-2023/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-27-2023/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-301-2024/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/md-301-2024/compare-with/md-125-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-301-2024/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-301-2024/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-302-2024/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/md-302-2024/compare-with/md-116-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-302-2024/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-302-2024/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-336-2025/</loc></url>
@@ -360,6 +368,7 @@
 <url><loc>https://corp.uaetax.app/acts/md-83-2023/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-83-2023/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-84-2025/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/md-84-2025/compare-with/md-82-2023/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-84-2025/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-84-2025/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-88-2025/</loc></url>
@@ -369,6 +378,7 @@
 <url><loc>https://corp.uaetax.app/acts/md-96-2025/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-96-2025/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-96-2026/</loc></url>
+<url><loc>https://corp.uaetax.app/acts/md-96-2026/compare-with/md-88-2025/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-96-2026/related/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-96-2026/versions/</loc></url>
 <url><loc>https://corp.uaetax.app/acts/md-97-2023/</loc></url>

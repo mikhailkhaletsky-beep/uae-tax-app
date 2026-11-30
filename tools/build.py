@@ -862,6 +862,7 @@ def act_header(aid, ed_id, active_tab):
     if a["status"] == "repealed":
         note = esc(a.get("status_note", ""))
         link = f' See <a href="{act_url(a["repealed_by"])}">{esc(ACTS[a["repealed_by"]]["short"])}</a>.' if a.get("repealed_by") else ""
+        link += "".join(f' <a href="{replace_url(old, new)}">Compare the old and new text</a>.' for old, new in replaced_pairs() if old == aid)
         banners.append(f'<div class="banner bad"><b>Repealed.</b> {note}{link}</div>')
     if cur and ed_id and ed_id != cur["id"]:
         ed = ed_by_id(a, ed_id)
@@ -877,14 +878,19 @@ def act_header(aid, ed_id, active_tab):
             f'<option value="{act_url(aid, e["id"], "arabic" if active_tab == "arabic" else None)}"{" selected" if e["id"] == (ed_id or cur["id"]) else ""}>{esc(e["short"])}{" (current)" if e.get("current") else ""}</option>'
             for e in reversed(sorted_editions(a)))
         switch = f'<label class="edsw">Edition <select data-edswitch>{opts}</select></label>'
+    if cur and (ed_id is None or ed_id == cur["id"]):
+        if len(a["editions"]) > 1:
+            prev = sorted_editions(a)[-2]
+            banners.append(f'<div class="banner cmpb">Previous edition: <a href="{act_url(aid, prev["id"])}">{esc(prev["short"])}</a> · '
+                           f'<a href="{compare_url(aid, prev["id"], cur["id"])}">Compare the previous and current editions</a></div>')
+        for old, new in replaced_pairs():
+            if new == aid:
+                banners.append(f'<div class="banner cmpb">Replaces <a href="{act_url(old)}">{esc(ACTS[old]["short"])}</a> · '
+                               f'<a href="{replace_url(old, new)}">Compare the old and new text</a></div>')
     ed_line = ""
     if cur:
         ed = ed_by_id(a, ed_id or cur["id"])
         ed_line = f'<p class="edline">{esc(ed["label"])}</p>'
-        if a.get("guide") and len(a["editions"]) > 1 and ed["id"] == cur["id"]:
-            prev = sorted_editions(a)[-2]
-            ed_line += (f'<p class="edline">Previous edition: <a href="{act_url(aid, prev["id"])}">{esc(prev["short"])}</a> · '
-                        f'<a href="{compare_url(aid, prev["id"], cur["id"])}">What changed</a></p>')
     chip = status_chip(a)
     if a.get("guide") and cur and ed_id and ed_id != cur["id"]:      # "Current" belongs to the newer edition of the guide
         chip = '<span class="chip arch">Archived</span>'
@@ -1044,7 +1050,7 @@ def render_versions_page(aid):
         for i in range(len(eds)):
             for j in range(i + 1, len(eds)):
                 links.append(f'<li><a href="{compare_url(aid, eds[i]["id"], eds[j]["id"])}">{esc(eds[i]["short"])} &rarr; {esc(eds[j]["short"])}</a></li>')
-        cmp = f'<h2>Compare editions</h2><p>Legal redline: deleted words are struck through, added words are underlined.</p><ul class="cmp">{"".join(links)}</ul>'
+        cmp = f'<h2>Compare editions</h2><p>Two columns: words removed from the previous text are struck through in red on the left, added words are highlighted in green on the right.</p><ul class="cmp">{"".join(links)}</ul>'
     amend = ""
     amenders = [x["id"] for x in A.ACTS if aid in x.get("amends", []) and x.get("nav") is False]
     if amenders:
@@ -1117,278 +1123,284 @@ def render_related_page(aid):
     return page(a["short"] + " – related acts", f'<article class="doc">{head}{body}</article>', active=aid)
 
 
-# --------------------------------------------------------------------------- comparison (legal redline)
-def tok(s):
-    return re.findall(r"\s+|[^\s]+", s)
-
-
-def word_diff(a, b):
-    ta, tb = a.split(), b.split()
-    sm = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
-    out = []
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        if tag == "equal":
-            out.append(esc(" ".join(ta[i1:i2])))
-        else:
-            if i2 > i1:
-                out.append(f'<del>{esc(" ".join(ta[i1:i2]))}</del>')
-            if j2 > j1:
-                out.append(f'<ins>{esc(" ".join(tb[j1:j2]))}</ins>')
-    return " ".join(x for x in out if x)
-
-
-def sect_paras(s):
-    """List of (kind, text) paragraphs for diffing."""
-    out = []
-    for b in s["blocks"]:
-        k = b["kind"]
-        if k == "p":
-            out.append(("p", ((b.get("marker") or "") + " " + b["text"]).strip(), b.get("level", 0)))
-        elif k == "defs":
-            for r in b["rows"]:
-                out.append(("def", f"{r[0]}: {r[1]}", 0))
-        elif k == "etable":
-            out.append(("etable", b, 0))
-        elif k == "pre":
-            out.append(("pre", b["text"], 0))
-    return out
-
-
-def para_html(kind, text, lvl, cls=""):
-    if kind == "def":
-        return f'<p class="cl l0 {cls}">{text}</p>'
-    return f'<p class="cl l{min(lvl, 4)} {cls}">{text}</p>'
-
-
-def diff_paragraphs(pa, pb):
-    """Paragraph-aligned redline. pa/pb: lists of (kind, text, lvl). Returns (html, n_changed)."""
-    ta = [p[1] if p[0] != "etable" else "TABLE:" + p[1]["title"] for p in pa]
-    tb = [p[1] if p[0] != "etable" else "TABLE:" + p[1]["title"] for p in pb]
-    sm = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
-    out, changed = [], 0
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        if tag == "equal":
-            for p in pb[j1:j2]:
-                if p[0] == "etable":
-                    continue
-                out.append(para_html(p[0], esc(p[1]), p[2]))
-            continue
-        changed += 1
-        A_, B_ = pa[i1:i2], pb[j1:j2]
-        if tag == "replace" and len(A_) == len(B_):
-            for x, y in zip(A_, B_):
-                if x[0] == "etable" or y[0] == "etable":
-                    continue
-                out.append(para_html(y[0], word_diff(x[1], y[1]), y[2], "chg"))
-        else:
-            # try fuzzy pairing inside the replaced range
-            used = set()
-            for y in B_:
-                if y[0] == "etable":
-                    continue
-                best, bi = 0.0, None
-                for ii, x in enumerate(A_):
-                    if ii in used or x[0] == "etable":
-                        continue
-                    r = difflib.SequenceMatcher(None, x[1].split(), y[1].split(), autojunk=False).ratio()
-                    if r > best:
-                        best, bi = r, ii
-                if bi is not None and best >= 0.5:
-                    used.add(bi)
-                    out.append(para_html(y[0], word_diff(A_[bi][1], y[1]), y[2], "chg"))
-                else:
-                    out.append(para_html(y[0], f"<ins>{esc(y[1])}</ins>", y[2], "chg"))
-            for ii, x in enumerate(A_):
-                if ii not in used and x[0] != "etable":
-                    out.append(para_html(x[0], f"<del>{esc(x[1])}</del>", x[2], "chg"))
-    # entity tables
-    ta_tabs = {p[1]["title"]: p[1] for p in pa if p[0] == "etable"}
-    tb_tabs = {p[1]["title"]: p[1] for p in pb if p[0] == "etable"}
-    for title in list(tb_tabs) + [t for t in ta_tabs if t not in tb_tabs]:
-        h, n = diff_entity_table(title, ta_tabs.get(title), tb_tabs.get(title))
-        if h:
-            out.append(h)
-            changed += n
-    return "".join(out), changed
-
-
+# --------------------------------------------------------------------------- comparison (two columns)
+# Every comparison is a table: the previous text on the left (deleted words struck through in red), the current text on
+# the right (added words highlighted in green). It is made for two editions of one act and for an act and the act that
+# replaced it.
 def norm_name(s):
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
-def diff_entity_table(title, ta, tb):
+def replaced_pairs():
+    """[(replaced act, replacing act)] where both texts are held."""
+    return [(old, a["id"]) for a in A.ACTS for old in a.get("repeals", []) if current_ed(a) and current_ed(ACTS[old])]
+
+
+def replace_url(old, new):
+    return f"/acts/{ACTS[new]['slug']}/compare-with/{ACTS[old]['slug']}/"
+
+
+def marked(paras, flags, tag):
+    """Paragraphs as HTML with the flagged words (one flag per word, in order) wrapped in <del> or <ins>."""
+    out, n = [], 0
+    for kind, text, lvl in paras:
+        runs = []
+        for w in text.split():
+            if runs and runs[-1][0] == flags[n]:
+                runs[-1][1].append(w)
+            else:
+                runs.append((flags[n], [w]))
+            n += 1
+        h = " ".join(f"<{tag}>{esc(' '.join(ws))}</{tag}>" if f else esc(" ".join(ws)) for f, ws in runs)
+        out.append(f'<p class="cl l{0 if kind == "def" else min(lvl, 4)}">{h}</p>')
+    return "".join(out)
+
+
+def cell_diff(pa, pb):
+    wa = [w for p in pa for w in p[1].split()]
+    wb = [w for p in pb for w in p[1].split()]
+    fa, fb = [True] * len(wa), [True] * len(wb)
+    for i, j, n in difflib.SequenceMatcher(None, wa, wb, autojunk=False).get_matching_blocks():
+        fa[i:i + n] = [False] * n
+        fb[j:j + n] = [False] * n
+    return marked(pa, fa, "del"), marked(pb, fb, "ins")
+
+
+GROUPS_OF = ((1, 1), (1, 2), (2, 1), (1, 3), (3, 1))      # a paragraph may be split or joined between two texts
+
+
+def pair_range(pa, pb):
+    """Best order-preserving alignment of two differing runs of paragraphs -> [(old paragraphs, new paragraphs)]."""
+    wa, wb = [p[1].split() for p in pa], [p[1].split() for p in pb]
+    n, m = len(pa), len(pb)
+    best = [[(0.0, None)] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        for j in range(m + 1):
+            if not i and not j:
+                continue
+            c = []
+            if i:
+                c.append((best[i - 1][j][0], (1, 0)))
+            if j:
+                c.append((best[i][j - 1][0], (0, 1)))
+            for di, dj in GROUPS_OF:
+                if di <= i and dj <= j:
+                    x = [w for p in wa[i - di:i] for w in p]
+                    y = [w for p in wb[j - dj:j] for w in p]
+                    sm = difflib.SequenceMatcher(None, x, y, autojunk=False)
+                    if sm.quick_ratio() >= 0.35 and sm.ratio() >= 0.35:
+                        c.append((best[i - di][j - dj][0] + sm.ratio() * (len(x) + len(y)) - 2 * (di + dj - 2), (di, dj)))
+            best[i][j] = max(c, key=lambda t: t[0])
+    out, i, j = [], n, m
+    while i or j:
+        di, dj = best[i][j][1]
+        out.append((pa[i - di:i], pb[j - dj:j]))
+        i, j = i - di, j - dj
+    return out[::-1]
+
+
+def tr2(left, right, cls=""):
+    return f'<tr class="{cls}"><td>{left}</td><td>{right}</td></tr>'
+
+
+def para_rows(pa, pb):
+    """Table rows for the paragraphs of two versions of one provision."""
+    sm = difflib.SequenceMatcher(None, [p[1] for p in pa], [p[1] for p in pb], autojunk=False)
+    rows = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for x, y in zip(pa[i1:i2], pb[j1:j2]):
+                rows.append(tr2(marked([x], [False] * len(x[1].split()), "del"), marked([y], [False] * len(y[1].split()), "ins")))
+            continue
+        for x, y in pair_range(pa[i1:i2], pb[j1:j2]):
+            left, right = cell_diff(x, y)
+            rows.append(tr2(left, right, "chg"))
+    return rows
+
+
+def entity_rows(title, ta, tb):
+    """Rows for the changes in one list of entities -> (rows, number of changes)."""
     ra = {norm_name(r[1]): r for r in (ta["rows"] if ta else [])}
     rb = {norm_name(r[1]): r for r in (tb["rows"] if tb else [])}
-    added = [r for k, r in rb.items() if k not in ra]
-    removed = [r for k, r in ra.items() if k not in rb]
-    changed = [(ra[k], rb[k]) for k in rb if k in ra and (ra[k][2], ra[k][3]) != (rb[k][2], rb[k][3])]
-    if not (added or removed or changed):
-        return "", 0
-    trs = []
-    for r in removed:
-        trs.append(f'<tr class="rm"><td><del>{esc(r[1])}</del></td><td>removed</td><td><del>{esc(r[3])}</del></td><td><del>{esc(r[2])}</del></td></tr>')
-    for r in added:
-        trs.append(f'<tr class="ad"><td><ins>{esc(r[1])}</ins></td><td>added</td><td><ins>{esc(r[3])}</ins></td><td><ins>{esc(r[2])}</ins></td></tr>')
-    for x, y in changed:
-        trs.append(f'<tr class="ch"><td>{esc(y[1])}</td><td>dates changed</td><td>{word_diff(x[3], y[3])}</td><td>{word_diff(x[2], y[2])}</td></tr>')
-    n = len(added) + len(removed) + len(changed)
-    return (f'<div class="scroll"><table class="grid cmp-t"><caption>{esc(title)}: {len(added)} added, {len(removed)} removed, {len(changed)} with changed dates</caption>'
-            f'<thead><tr><th>Entity</th><th>Change</th><th>Effective from</th><th>Effective to</th></tr></thead><tbody>{"".join(trs)}</tbody></table></div>'), n
+
+    def show(r, tag=None, frm=None, to=None):
+        dash = lambda v: v if v not in ("-", "–", "") else "–"
+        body = f'{esc(r[1])}<br><small>from {frm or esc(dash(r[2]))}, to {to or esc(dash(r[3]))}</small>'
+        return f"<{tag}>{body}</{tag}>" if tag else body
+
+    rows = [tr2(show(r, "del"), "", "chg") for k, r in ra.items() if k not in rb]
+    rows += [tr2("", show(r, "ins"), "chg") for k, r in rb.items() if k not in ra]
+    for k, y in rb.items():
+        x = ra.get(k)
+        if x and (x[2], x[3]) != (y[2], y[3]):
+            mark = lambda i, tag, r: f"<{tag}>{esc(r[i])}</{tag}>" if x[i] != y[i] else esc(r[i])
+            rows.append(tr2(show(x, frm=mark(2, "del", x), to=mark(3, "del", x)), show(y, frm=mark(2, "ins", y), to=mark(3, "ins", y)), "chg"))
+    n = len(rows)
+    if n:
+        rows.insert(0, f'<tr class="sub-h"><th colspan="2">{esc(title)}: list of entities, {n} change{"s" if n != 1 else ""}</th></tr>')
+    return rows, n
 
 
-def collect_tables(doc):
-    return [b for s in doc["sections"] if s["type"] == "article" for b in s["blocks"] if b["kind"] == "etable"]
+def etables(blocks):
+    return {b["title"]: b for b in blocks if b["kind"] == "etable"}
+
+
+def section_entity_rows(x, y):
+    ta, tb = etables(x["blocks"] if x else []), etables(y["blocks"] if y else [])
+    rows = []
+    for title in list(tb) + [t for t in ta if t not in tb]:
+        rows += entity_rows(title, ta.get(title), tb.get(title))[0]
+    return rows
+
+
+def cmp_label(aid, s):
+    if ACTS[aid].get("guide"):
+        return sec_name(s)
+    return s.get("label") or f'Article {s["num"]}'
+
+
+def cmp_sections(doc):
+    return [dict(s, lvl=s.get("lvl", 1), label=s.get("label", "")) for s in doc["sections"] if s["type"] == "article"]
+
+
+def cmp_table(left_head, right_head, rows):
+    return (f'<table class="cmp2"><thead><tr><th scope="col">{left_head}</th><th scope="col">{right_head}</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table>')
+
+
+LEGEND = '<p class="legend"><del>removed: left column</del> &nbsp; <ins>added: right column</ins></p>'
+
+
+def compare_rows(x_aid, x_ed, y_aid, y_ed, by_id):
+    """The body of a comparison of two texts. Sections are matched by their ids (editions of one law, same numbering)
+    or by title and text (editions of a guide, an act and the act that replaced it)."""
+    d1, d2 = DOCS[(x_aid, x_ed)], DOCS[(y_aid, y_ed)]
+    so, sn = cmp_sections(d1), cmp_sections(d2)
+    if by_id:
+        old = {s["id"]: s for s in so}
+        was = {s["id"]: old[s["id"]] for s in sn if s["id"] in old}
+    else:
+        was = {y["id"]: x for x, y in G.match(so, sn)}
+    matched = {x["id"] for x in was.values()}
+    rows, toc, unchanged = [], [], []
+    n = {"chg": 0, "new": 0, "gone": 0}
+
+    def head(aid, ed, s, title=None):
+        if s is None:
+            return ""
+        label = s.get("label") if ACTS[aid].get("guide") else cmp_label(aid, s)
+        num = f'<span class="art-n">{esc(label)}</span> ' if label else ""
+        link = f'<a href="{act_url(aid, ed)}#{s["id"]}" title="Open in the full text">&#8599;</a>'
+        return f'{num}{title if title is not None else esc(s["title"])} {link}'
+
+    def sec_row(ident, left, right, chip, kind):
+        return f'<tr class="sec-h" id="{ident}"><th>{left}</th><th>{right} <span class="chip {kind}">{chip}</span></th></tr>'
+
+    def name(aid, s):
+        label = s.get("label") if ACTS[aid].get("guide") else cmp_label(aid, s)
+        return " – ".join(v for v in (label, s["title"]) if v)
+
+    pa = [p for p in G.paras({"blocks": d1["pre"]})]
+    pb = [p for p in G.paras({"blocks": d2["pre"]})]
+    if [w for p in pa for w in p[1].split()] != [w for p in pb for w in p[1].split()]:
+        rows.append(sec_row("preamble", "Preamble", "Preamble", "changed", "warn"))
+        rows += para_rows(pa, pb)
+        toc.append(("article", "preamble", "Preamble"))
+    for y in sn:
+        x = was.get(y["id"])
+        if x is None:
+            n["new"] += 1
+            toc.append(("article", y["id"], name(y_aid, y) + " (new)"))
+            rows.append(sec_row(y["id"], "", head(y_aid, y_ed, y, f'<ins>{esc(y["title"])}</ins>'), "new", "ok"))
+            rows += para_rows([], G.paras(y)) + section_entity_rows(None, y)
+            continue
+        ent = section_entity_rows(x, y)
+        same_label = x_aid != y_aid or by_id or x["label"] == y["label"]
+        if not G.changed(x, y) and not ent:
+            unchanged.append((x, y, same_label))
+            continue
+        n["chg"] += 1
+        toc.append(("article", y["id"], name(y_aid, y)))
+        if x["title"] != y["title"]:
+            tl, tr = cell_diff([("p", x["title"], 0)], [("p", y["title"], 0)])
+            tl, tr = (re.sub(r"</?p[^>]*>", "", v) for v in (tl, tr))
+        else:
+            tl = tr = None
+        rows.append(sec_row(y["id"], head(x_aid, x_ed, x, tl), head(y_aid, y_ed, y, tr), "changed", "warn"))
+        rows += para_rows(G.paras(x), G.paras(y)) + ent
+    gone = [x for x in so if x["id"] not in matched]
+    for x in gone:
+        n["gone"] += 1
+        toc.append(("article", "old-" + x["id"], name(x_aid, x) + " (previous only)"))
+        rows.append(sec_row("old-" + x["id"], head(x_aid, x_ed, x, f'<del>{esc(x["title"])}</del>'), "", "removed", "bad"))
+        rows += para_rows(G.paras(x), []) + section_entity_rows(x, None)
+    unch = ""
+    if unchanged:
+        lis = "".join(
+            f'<li id="{y["id"]}"><a href="{act_url(y_aid, y_ed)}#{y["id"]}">{esc(name(y_aid, y))}</a>'
+            + (f' (previously <a href="{act_url(x_aid, x_ed)}#{x["id"]}">{esc(cmp_label(x_aid, x))}</a>)' if x_aid != y_aid or not same else "")
+            + "</li>" for x, y, same in unchanged)
+        unch = f'<details class="unch"><summary>Provisions with unchanged text ({len(unchanged)})</summary><ul>{lis}</ul></details>'
+    summary = (f'<p class="cmp-sum"><b>{n["chg"]}</b> changed, <b>{n["new"]}</b> new, <b>{n["gone"]}</b> only in the previous text, '
+               f'<b>{len(unchanged)}</b> unchanged.</p>')
+    return rows, toc, summary, unch
+
+
+def compare_page(aid, title, crumb, sub, intro, summary, note, unch, table, toc):
+    head = (f'<div class="act-head"><p class="crumb">{crumb}</p><h1>{title}</h1><p class="sub">{esc(sub)}</p>{intro}</div>')
+    body = f'<article class="doc wide">{head}{summary}{note}{LEGEND}{unch}{table}</article>'
+    return page(f"{title} – {ACTS[aid]['short']}", body, active=aid, toc=toc)
 
 
 def render_compare_tables(aid, e1, e2):
     a = ACTS[aid]
-    d1, d2 = DOCS[(aid, e1["id"])], DOCS[(aid, e2["id"])]
-    ta = {t["title"]: t for t in collect_tables(d1)}
-    tb = {t["title"]: t for t in collect_tables(d2)}
-    parts, n = [], 0
+    ta = etables([b for s in DOCS[(aid, e1["id"])]["sections"] for b in s.get("blocks", [])])
+    tb = etables([b for s in DOCS[(aid, e2["id"])]["sections"] for b in s.get("blocks", [])])
+    rows, n = [], 0
     for title in list(tb) + [t for t in ta if t not in tb]:
-        h, k = diff_entity_table(title, ta.get(title), tb.get(title))
-        if h:
-            parts.append(h)
-            n += k
-    head = (f'<div class="act-head"><p class="crumb"><a href="{act_url(aid, None, "versions")}">&larr; Versions of {esc(a["short"])}</a></p>'
-            f'<h1>Compare editions</h1><p class="sub">{esc(a["short"])}</p>'
-            f'<p class="edline"><b>From:</b> {esc(e1["label"])}<br><b>To:</b> {esc(e2["label"])}</p></div>')
+        h, k = entity_rows(title, ta.get(title), tb.get(title))
+        rows += h
+        n += k
     note = ('<p class="banner warn">Only the lists of entities are compared. The article text of the older edition is not reproduced '
             '(see its page for the reason).</p>')
-    legend = '<p class="legend"><del>removed or old value</del> &nbsp; <ins>added or new value</ins></p>'
-    body = (f'<article class="doc">{head}<p class="cmp-sum"><b>{n}</b> differences in the lists of entities.</p>{note}{legend}'
-            f'{"".join(parts) or "<p>No differences found.</p>"}</article>')
-    return page(f"Compare editions – {a['short']}", body, active=aid)
-
-
-def render_compare_guide(aid, e1, e2):
-    """Redline of two editions of a guide: sections are matched by title, tables are compared row by row."""
-    a = ACTS[aid]
-    so, sn = DOCS[(aid, e1["id"])]["sections"], DOCS[(aid, e2["id"])]["sections"]
-    was = {y["id"]: x for x, y in G.match(so, sn)}
-    matched = {x["id"] for x in was.values()}
-
-    def head_of(s, title, chip, kind, links):
-        num = f'<span class="art-n">{esc(s["label"])}</span> ' if s["label"] else ""
-        return (f'<h3 class="art-h">{num}<span class="art-t">{title}</span> <span class="chip {kind}">{chip}</span>'
-                f' <span class="prevlink gprev">({links})</span></h3>')
-
-    def link(ed, s):
-        return f'<a href="{act_url(aid, ed["id"])}#{s["id"]}">{esc(ed["short"])}: {esc(sec_name(s))}</a>'
-
-    def whole(s, tag):
-        return "".join(para_html(k, f"<{tag}>{esc(t)}</{tag}>", lvl) for k, t, lvl in G.paras(s))
-
-    pieces, toc, unchanged = [], [], []
-    n_add = n_chg = 0
-    for y in sn:
-        x = was.get(y["id"])
-        name = (y["label"] + " " if y["label"] else "") + y["title"]
-        if x is None:
-            n_add += 1
-            toc.append(("article", y["id"], name + " (new)"))
-            pieces.append(f'<section class="art" id="{y["id"]}">{head_of(y, "<ins>" + esc(y["title"]) + "</ins>", "new", "ok", link(e2, y))}{whole(y, "ins")}</section>')
-        elif G.changed(x, y):
-            n_chg += 1
-            toc.append(("article", y["id"], name))
-            title = word_diff(x["title"], y["title"]) if x["title"] != y["title"] else esc(y["title"])
-            body = diff_paragraphs(G.paras(x), G.paras(y))[0]
-            pieces.append(f'<section class="art" id="{y["id"]}">{head_of(y, title, "changed", "warn", link(e1, x) + " · " + link(e2, y))}{body}</section>')
-        else:
-            unchanged.append((x, y))
-    gone = [x for x in so if x["id"] not in matched]
-    if gone:
-        pieces.append(f'<h2>Sections of the {esc(e1["short"])} edition with no section of the same title in {esc(e2["short"])}</h2>'
-                      '<p>Their subject may be covered elsewhere in the newer edition under another heading.</p>')
-        for x in gone:
-            toc.append(("article", "old-" + x["id"], (x["label"] + " " if x["label"] else "") + x["title"] + f' ({e1["short"]} only)'))
-            pieces.append(f'<section class="art" id="old-{x["id"]}">{head_of(x, "<del>" + esc(x["title"]) + "</del>", "old only", "bad", link(e1, x))}{whole(x, "del")}</section>')
-    unch = ""
-    if unchanged:
-        lis = "".join(f'<li id="{y["id"]}">{link(e2, y)} (in {link(e1, x)}) – {esc(y["title"])}</li>' for x, y in unchanged)
-        unch = f'<details class="unch"><summary>Sections with unchanged text ({len(unchanged)})</summary><ul>{lis}</ul></details>'
-    summary = (f'<p class="cmp-sum"><b>{n_chg}</b> sections changed, <b>{n_add}</b> new, <b>{len(gone)}</b> only in {esc(e1["short"])}; '
-               f'<b>{len(unchanged)}</b> with unchanged text.</p>')
-    note = ('<p class="banner warn">The FTA renumbered sections, so they are matched by their titles. Text and tables are compared; '
-            'footnotes and diagrams are not. The FTA lists the main amendments in the “Updates and Amendments” section of the newer edition.</p>')
-    legend = '<p class="legend"><del>deleted text</del> &nbsp; <ins>added text</ins></p>'
-    head = (f'<div class="act-head"><p class="crumb"><a href="{act_url(aid, None, "versions")}">&larr; Versions of {esc(a["short"])}</a></p>'
-            f'<h1>Compare editions</h1><p class="sub">{esc(a["short"])}</p>'
-            f'<p class="edline"><b>From:</b> <a href="{act_url(aid, e1["id"])}">{esc(e1["label"])}</a><br>'
-            f'<b>To:</b> <a href="{act_url(aid, e2["id"])}">{esc(e2["label"])}</a></p></div>')
-    body = f'<article class="doc">{head}{summary}{note}{legend}{unch}<div class="text">{"".join(pieces)}</div></article>'
-    return page(f"Compare editions – {a['short']}", body, active=aid, toc=toc)
+    table = cmp_table(f'Previous: {esc(e1["short"])}', f'Current: {esc(e2["short"])}', rows) if rows else "<p>No differences found.</p>"
+    return compare_page(aid, "Compare editions", f'<a href="{act_url(aid, None, "versions")}">&larr; Versions of {esc(a["short"])}</a>', a["short"],
+                        "", f'<p class="cmp-sum"><b>{n}</b> differences in the lists of entities.</p>', note, "", table, None)
 
 
 def render_compare(aid, e1, e2):
-    if ACTS[aid].get("guide"):
-        return render_compare_guide(aid, e1, e2)
     if e1.get("tables_only") or e2.get("tables_only"):
         return render_compare_tables(aid, e1, e2)
     a = ACTS[aid]
-    d1, d2 = DOCS[(aid, e1["id"])], DOCS[(aid, e2["id"])]
-    s1 = {s["id"]: s for s in d1["sections"] if s["type"] == "article"}
-    s2 = {s["id"]: s for s in d2["sections"] if s["type"] == "article"}
-    order = []
-    for s in d2["sections"]:
-        if s["type"] == "article":
-            order.append(s["id"])
-    for i in s1:
-        if i not in s2:
-            order.append(i)
-    pieces, changed_list, unchanged = [], [], []
-    n_add = n_rem = n_chg = 0
-    for i in order:
-        x, y = s1.get(i), s2.get(i)
-        if x and y:
-            pa, pb = sect_paras(x), sect_paras(y)
-            h, ch = diff_paragraphs(pa, pb)
-            tchg = x["title"] != y["title"]
-            if ch == 0 and not tchg:
-                unchanged.append(y)
-                continue
-            n_chg += 1
-            label = f"Article {y['num']}"
-            title = word_diff(x["title"], y["title"]) if tchg else esc(y["title"])
-            changed_list.append((i, f"{label} – {y['title']}"))
-            pieces.append(f'<section class="art" id="{i}"><h3 class="art-h"><span class="art-n">{esc(label)}</span> <span class="art-t">{title}</span> <span class="chip warn">changed</span></h3>{h}</section>')
-        elif y:
-            n_add += 1
-            changed_list.append((i, f"Article {y['num']} – {y['title']} (new)"))
-            body = "".join(para_html(p[0], f"<ins>{esc(p[1])}</ins>", p[2]) for p in sect_paras(y) if p[0] != "etable")
-            pieces.append(f'<section class="art" id="{i}"><h3 class="art-h"><span class="art-n">Article {esc(y["num"])}</span> <span class="art-t"><ins>{esc(y["title"])}</ins></span> <span class="chip ok">added</span></h3>{body}</section>')
-        else:
-            n_rem += 1
-            changed_list.append((i, f"Article {x['num']} – {x['title']} (removed)"))
-            body = "".join(para_html(p[0], f"<del>{esc(p[1])}</del>", p[2]) for p in sect_paras(x) if p[0] != "etable")
-            pieces.append(f'<section class="art" id="{i}"><h3 class="art-h"><span class="art-n">Article {esc(x["num"])}</span> <span class="art-t"><del>{esc(x["title"])}</del></span> <span class="chip bad">removed</span></h3>{body}</section>')
-    # preamble changes
-    pre_h = ""
-    pa = [("p", " ".join(((b.get("marker") or "") + " " + b["text"]).strip() for b in d1["pre"] if b["kind"] == "p"), 0)]
-    pb = [("p", " ".join(((b.get("marker") or "") + " " + b["text"]).strip() for b in d2["pre"] if b["kind"] == "p"), 0)]
-    h, ch = diff_paragraphs(pa, pb)
-    if ch:
-        pre_h = f'<section class="art" id="preamble"><h3 class="art-h"><span class="art-n">Preamble</span> <span class="chip warn">changed</span></h3>{h}</section>'
-        changed_list.insert(0, ("preamble", "Preamble"))
-    summary = (f'<p class="cmp-sum"><b>{n_chg}</b> article{"s" if n_chg != 1 else ""} changed, <b>{n_add}</b> added, <b>{n_rem}</b> removed; '
-               f'<b>{len(unchanged)}</b> unchanged.</p>')
+    rows, toc, summary, unch = compare_rows(aid, e1["id"], aid, e2["id"], by_id=not a.get("guide"))
     note = ""
-    if e1["publisher"] != e2["publisher"] and not (e1.get("machine") or e2.get("machine")):
+    if a.get("guide"):
+        note = ('<p class="banner warn">The FTA renumbered sections, so they are matched by their titles and text; a subject marked as new or removed '
+                'may be covered under another heading. Footnotes and diagrams are not compared. The FTA lists the main amendments in the '
+                '“Updates and Amendments” section of the newer edition.</p>')
+    elif e1["publisher"] != e2["publisher"] and not (e1.get("machine") or e2.get("machine")):
         note = (f'<p class="banner warn">These two editions were published by different bodies ({esc(e1["publisher"])} and {esc(e2["publisher"])}). '
                 'Some differences may be wording or layout choices in the English translation rather than changes in the law; check the Arabic original.</p>')
-    legend = '<p class="legend"><del>deleted text</del> &nbsp; <ins>added text</ins></p>'
-    nav = "".join(f'<li><a href="#{i}">{esc(l)}</a></li>' for i, l in changed_list)
-    unch = ""
-    if unchanged:
-        unch = ('<details class="unch"><summary>Unchanged articles (' + str(len(unchanged)) + ")</summary><p>"
-                + ", ".join(f'<a href="{act_url(aid, e2["id"])}#{s["id"]}">{esc("Article " + s["num"])}</a>' for s in unchanged) + "</p></details>")
-    head = (f'<div class="act-head"><p class="crumb"><a href="{act_url(aid, None, "versions")}">&larr; Versions of {esc(a["short"])}</a></p>'
-            f'<h1>Compare editions</h1><p class="sub">{esc(a["short"])}</p>'
-            f'<p class="edline"><b>From:</b> {esc(e1["label"])}<br><b>To:</b> {esc(e2["label"])}</p></div>')
-    body = f'<article class="doc">{head}{summary}{note}{legend}<div class="text">{pre_h}{"".join(pieces) or "<p>No differences found.</p>"}</div>{unch}</article>'
-    toc = [("article", i, l) for i, l in changed_list]
-    return page(f"Compare editions – {a['short']}", body, active=aid, toc=toc)
+    intro = (f'<p class="edline"><b>From:</b> <a href="{act_url(aid, e1["id"])}">{esc(e1["label"])}</a><br>'
+             f'<b>To:</b> <a href="{act_url(aid, e2["id"])}">{esc(e2["label"])}</a></p>')
+    later = "Current" if e2.get("current") else "Later"
+    table = cmp_table(f'Previous: {esc(e1["short"])}', f'{later}: {esc(e2["short"])}', rows) if rows else "<p>No differences found.</p>"
+    return compare_page(aid, "Compare editions", f'<a href="{act_url(aid, None, "versions")}">&larr; Versions of {esc(a["short"])}</a>', a["short"],
+                        intro, summary, note, unch, table, toc)
+
+
+def render_compare_replaced(old, new):
+    """An act and the act that replaced it."""
+    x, y = ACTS[old], ACTS[new]
+    rows, toc, summary, unch = compare_rows(old, current_ed(x)["id"], new, current_ed(y)["id"], by_id=False)
+    intro = (f'<p class="edline"><b>Previous:</b> <a href="{act_url(old)}">{esc(x["short"])}</a> – {esc(x["title"])}<br>'
+             f'<b>Current:</b> <a href="{act_url(new)}">{esc(y["short"])}</a> – {esc(y["title"])}</p>')
+    note = ('<p class="banner warn">These are two separate acts. Their provisions are matched by title and text, so a rule marked as new or removed '
+            'may have moved to a provision that is worded differently. Footnotes are not compared. '
+            + esc(x.get("status_note", "")) + '</p>')
+    table = cmp_table(f'Previous: {esc(x["short"])}', f'Current: {esc(y["short"])}', rows)
+    return compare_page(new, "Compare old and new act", f'<a href="{act_url(new)}">&larr; {esc(y["short"])}</a>', y["short"],
+                        intro, summary, note, unch, table, toc)
 
 
 # --------------------------------------------------------------------------- search index
@@ -1522,7 +1534,7 @@ def render_about():
 <ul class="rel"><li>English texts are taken from the publications of the Ministry of Finance (mof.gov.ae) and the Federal Tax Authority (tax.gov.ae). They are unofficial translations; the Arabic text prevails. For the Law, the amending Decree-Laws and the Cabinet Decisions the Arabic original is available on its own tab; Ministerial Decisions and FTA acts are loaded in English only.</li>
 <li>Where no official English text exists, a machine translation is shown and labelled as such.</li>
 <li>Issue and effective dates are taken from the text of each act, not from the dates shown in the portals' lists, which are often different.</li>
-<li>Editions: the current consolidated text opens by default. Earlier editions of the Corporate Tax Law are listed in its version log, where they can be read and compared (legal redline). Next to each article that was amended, a faded link leads to the wording it had before.</li>
+<li>Editions: the current consolidated text opens by default. Earlier editions of the Corporate Tax Law are listed in its version log, where they can be read and compared (two columns: previous and current text). Next to each article that was amended, a faded link leads to the wording it had before.</li>
 <li>The current consolidated text of the Corporate Tax Law is copied from the UAE Legislation portal (uaelegislation.gov.ae). Earlier editions are reconstructed from it by undoing the amending laws; the replaced articles come from the original English text published by the Ministry of Finance in 2022, so their wording can differ slightly from the rest of the text.</li>
 <li id="terminology">Terminology of the Corporate Tax Law is unified in every edition: the three variants “Supplementary Tax”, “Top-Up Tax” and “top-up tax” became “Top-up Tax”; “Decree by Law” became “Decree-Law”; “resolution” became “decision” (as in “decision issued by the Cabinet”); the term “Administrative Penalties” of the 2022 text became “Administrative Fines”; and wherever the text uses a term defined in Article 1 (Corporate Tax, Withholding Tax, Withholding Tax Credit, Foreign Tax Credit, Resident Person, Non-Resident Person, Permanent Establishment, Qualifying Mutual Fund, Multinational Enterprise, Administrative Fines) it is capitalised as in the definition. Nothing else in the wording was changed. The amending laws are shown as published.</li>
 <li>Links between acts (for example from a Cabinet Decision to the article of the Law it implements) are generated automatically from the references in the text and should be checked.</li></ul>
@@ -1577,6 +1589,8 @@ def main():
         for i in range(len(eds)):
             for j in range(i + 1, len(eds)):
                 write(f"/acts/{a['slug']}/compare/{eds[i]['id']}/{eds[j]['id']}/index.html", render_compare(aid, eds[i], eds[j]))
+    for old, new in replaced_pairs():
+        write(replace_url(old, new) + "index.html", render_compare_replaced(old, new))
     write("/search/index.html", render_search_page())
     write("/pending/index.html", render_pending_list())
     write("/about/index.html", render_about())

@@ -80,7 +80,9 @@ def match(old, new):
                 continue
             r = difflib.SequenceMatcher(None, wx, wy, autojunk=False).ratio()
             t = difflib.SequenceMatcher(None, _norm(x["title"]), _norm(y["title"]), autojunk=False).ratio()
-            if r >= 0.5 or (t >= 0.6 and r >= 0.25):
+            nx = _norm(x["title"])
+            longer = len(nx.split()) >= 2 and _norm(y["title"]).startswith(nx + " ")      # "Investor Income" -> "Investor Income from ..."
+            if r >= 0.5 or (t >= 0.6 and r >= 0.25) or (longer and r >= 0.15):
                 cand.append((r + t / 2, x["id"], y["id"], x, y))
     for _, i, j, x, y in sorted(cand, key=lambda c: c[:3], reverse=True):
         if i not in used_o and j not in used_n:

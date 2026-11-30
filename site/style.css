@@ -206,7 +206,19 @@ del{background:var(--del-bg);color:var(--del-ink);text-decoration:line-through;p
 .cmp-t tr.rm td,.cmp-t tr.ad td,.cmp-t tr.ch td{background:transparent}
 .unch{margin-top:24px;font-size:14px}
 .unch summary{cursor:pointer;font-weight:600}
-.chg{border-left:3px solid var(--accent);padding-left:10px}
+.doc.wide{max-width:none}
+.banner.cmpb{background:var(--panel);border-color:var(--line);border-left:4px solid var(--accent)}
+.cmp2{width:100%;table-layout:fixed;border-collapse:collapse;margin:12px 0;border:1px solid var(--line)}
+.cmp2 th,.cmp2 td{width:50%;padding:7px 12px;vertical-align:top;text-align:left;border:1px solid var(--line);overflow-wrap:anywhere}
+.cmp2 thead th{position:sticky;top:var(--hdr);z-index:2;background:var(--side);font-family:var(--sans);font-size:13px}
+.cmp2 .sec-h th{background:var(--panel);font-family:var(--sans);font-size:15px;border-top:3px solid var(--accent)}
+.cmp2 .sec-h,.cmp2 .sub-h{scroll-margin-top:calc(var(--hdr) + 48px)}
+.cmp2 .sub-h th{font-family:var(--sans);font-size:13.5px}
+.cmp2 td{font-size:15px}
+.cmp2 td p{margin:0 0 .5em}
+.cmp2 td p:last-child{margin-bottom:0}
+.cmp2 td p.l1{padding-left:1.1em}.cmp2 td p.l2{padding-left:2.2em}.cmp2 td p.l3,.cmp2 td p.l4{padding-left:3.2em}
+@media (max-width:620px){.cmp2 th,.cmp2 td{padding:5px 6px;font-size:13px}.cmp2 td p.cl{padding-left:0}}
 
 /* lists */
 .rel,.hist{padding-left:20px}

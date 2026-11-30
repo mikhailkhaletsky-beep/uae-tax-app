@@ -69,6 +69,13 @@ The newest edition is the current one; the older ones stay at `/acts/<guide>/v/<
 `tools/guidecmp.py` matches them by title (and renamed ones by their text): each section heading links to its counterpart in the other edition, and
 the comparison page shows changed, new and removed sections (footnotes and diagrams are not compared).
 
+## Comparisons
+
+Every comparison is a table in two columns: the previous text on the left (removed words struck through in red), the current text on the right
+(added words in green). It is made for the editions of one act and, from `repeals` in the registry, for an act and the act that replaced it
+(`/acts/<new>/compare-with/<old>/`). The page of the act in force links to it, and so does the page of the repealed act. So to publish a replacement,
+give the new act `repeals=[<old id>]` and the old one `repealed_by`; nothing else is needed.
+
 ## Add a new compilation of FTA Private Clarifications
 
 The FTA publishes new compilations from time to time (the file "Summary of FTA Private Clarifications ...").
