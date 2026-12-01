@@ -154,6 +154,8 @@ sup.fn a{text-decoration:none;padding:0 1px}
 .def{display:grid;grid-template-columns:minmax(120px,28%) 1fr;gap:4px 18px;padding:9px 0;border-bottom:1px dotted var(--line)}
 .def dt{font-weight:700;font-family:var(--sans);font-size:15.5px}
 .def dd{margin:0}
+.def dd p.cl{margin:.5em 0 0 max(0px,calc((var(--ind) - 1) * 1.7em))}
+.def dd p.cl.has-mk{padding-left:2.2em;text-indent:-2.2em}
 .def:target{background:var(--hl)}
 .relacts{font-family:var(--sans);font-size:13.5px;margin:6px 0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .relacts>summary{cursor:pointer;color:var(--link);font-weight:650;padding:6px 12px;list-style:none;display:flex;align-items:center;gap:8px}

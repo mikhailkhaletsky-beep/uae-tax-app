@@ -22,7 +22,9 @@ def paras(s):
         if k == "p":
             out.append(("p", plain((b.get("marker") or "") + " " + b["text"]), b.get("level", 0)))
         elif k == "defs":
-            out += [("def", plain(f"{r[0]}: {r[1]}"), 0) for r in b["rows"]]
+            for r in b["rows"]:
+                out.append(("def", plain(f"{r[0]}: {r[1]}"), 0))
+                out += [("p", plain((it.get("marker") or "") + " " + it["text"]), it.get("level", 0)) for it in (r[3] if len(r) > 3 else [])]
         elif k == "table":
             out += [("p", " | ".join(plain(c) for c in r if c), 0) for r in b["rows"] if any(r)]
         elif k == "pre":

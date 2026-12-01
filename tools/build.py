@@ -361,9 +361,11 @@ def render_block(b, aid, ctx_art, collect, page_ed):
     if k == "defs":
         rows = []
         for r in b["rows"]:
-            term, text, note = (r + ("",))[:3] if len(r) == 2 else r
+            term, text = r[0], r[1]
+            note = r[2] if len(r) > 2 else ""
+            sub = "".join(render_block(it, aid, ctx_art, collect, page_ed) for it in (r[3] if len(r) > 3 else []))
             tid = "def-" + M.slug(term)
-            rows.append(f'<div class="def" id="{tid}"><dt>{esc(term)}{fn_mark(note)}</dt><dd>{L(text)}</dd></div>')
+            rows.append(f'<div class="def" id="{tid}"><dt>{esc(term)}{fn_mark(note)}</dt><dd>{L(text)}{sub}</dd></div>')
         return '<dl class="defs">' + "".join(rows) + "</dl>"
     if k == "table":
         rows = b["rows"]

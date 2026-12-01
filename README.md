@@ -59,6 +59,15 @@ python3 tools/build.py    # writes ./public
 2. Add the act or the new edition in `tools/acts_data.py` (the previous edition stays as an archived one: `current=False`).
 3. Run `qa.py`, then `build.py`, check the page, commit and push. Cloudflare publishes automatically (about one to two minutes).
 
+### Lists and definitions in acts (`tools/textparse.py`)
+
+`pdftotext` loses the structure of lists, so the parser checks the markers by their sequence (`fix_lists`): a list starts with 1, a or (i);
+"(i)" is a roman numeral (a new sub-list) only when "(ii)" follows it, otherwise it is the letter after (h); a marker that fits no list and
+stands in the middle of a sentence ("... paragraphs (f), (h) and (i) of Clause (1)", "... Clause (8) of this Article") is glued back to the
+paragraph above. A definition whose meaning is split into sub-items ("Means any of the following: a. ... b. ...") keeps them as `items`
+inside its row (`(term, text, note, items)` after `attach_notes`), so the next definitions are still recognised. Two-column tables of
+definitions (term | meaning, as in Cabinet Decision 142 of 2024) are read by column; a term that wraps onto several lines stays whole.
+
 ## Add a new edition of an FTA guide
 
 1. Put the new PDF in `sources/pdf/` under its own key (for example `CTGTGR1-2026_EN-FTA.pdf`), keeping the old file, and add its address to `sources/urls.json`.

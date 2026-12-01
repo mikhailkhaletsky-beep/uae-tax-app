@@ -95,12 +95,19 @@ def attach_notes(blocks, notes):
                 b["note"] = take.last
         elif k == "defs":
             rows = []
-            for term, d in b["rows"]:
+            for r in b["rows"]:
+                term, d = r[0], r[1]
+                items = r[2] if len(r) > 2 else []          # sub-items of the meaning (a., b., ...)
                 note = ""
                 m = re.match(r"^(.*?[A-Za-z’')])\s*" + MK + r"$", term)
                 if m and take(m.group(2)):
                     term, note = m.group(1).strip(), take.last
-                rows.append((term, d, note))
+                for it in items:
+                    m = re.match(r"^(.*[.;:)”a-z])\s?" + MKP + r"$", it["text"])
+                    if m and take(m.group(2)):
+                        it["text"] = m.group(1)
+                        it["note"] = take.last
+                rows.append((term, d, note, items) if items else (term, d, note))
             b["rows"] = rows
         elif k == "p":
             m = re.match(r"^(.*[.;:)”a-z])\s?" + MKP + r"$", b["text"])
@@ -183,7 +190,8 @@ def block_plain(b):
     if k == "fig":
         return (b.get("alt", "") + "\n" + "\n".join(t for _, t in b.get("text", []))).strip()
     if k == "defs":
-        return "\n".join(plain_marks(f"{r[0]}: {r[1]}") for r in b["rows"])
+        return "\n".join(plain_marks(f"{r[0]}: {r[1]}") + "".join("\n" + block_plain(it) for it in (r[3] if len(r) > 3 else []))
+                         for r in b["rows"])
     if k == "pre":
         return b["text"]
     if k == "etable":
@@ -206,6 +214,9 @@ def normalize_blocks(blocks, rules):
             b["title"] = _norm_str(b["title"], rules)
         if b.get("kind") == "defs":
             b["rows"] = [tuple(_norm_str(c, rules) if isinstance(c, str) else c for c in r) for r in b["rows"]]
+            for r in b["rows"]:
+                if len(r) > 3:
+                    normalize_blocks(r[3], rules)                   # sub-items of a definition
         if b.get("kind") == "etable":
             continue
 
