@@ -36,7 +36,7 @@ WORDNUM = {w: i + 1 for i, w in enumerate("One Two Three Four Five Six Seven Eig
 RE_ART_DASHC = re.compile(r"^\s{17,70}Article\s+(" + NUM + r")\s*[.:]?\s*[–—-]\s*(\S.{0,110})$")
 RE_ART_WORD = re.compile(r"^\s{6,}Article\s+(" + "|".join(WORDNUM) + r")\s*$")
 RE_ART_BISALONE = re.compile(r"^\s{0,16}Article\s+(\d+)\s*\(?bis\)?\s*(\d{1,2})?\s*$", re.I)
-RE_ART_BIS = re.compile(r"^\s{0,16}Article\s*\(?(\d+)\)?\s*bis\s*[–—-]\s*(\S.{0,110})$", re.I)
+RE_ART_BIS = re.compile(r"^\s{0,16}Article\s*\(?(\d+)\)?\s*\(?bis\)?\s*[–—-]\s*(\S.{0,110})$", re.I)   # "Article 4 bis - ", "Article 4 (bis) - "
 RE_ART_OPEN = re.compile(r"^\s{0,60}Article\s+(" + NUM + r")\s*[–—-]\s*$")
 RE_ART_DOT = re.compile(r"^\s{0,12}Article\s+(\d+\.\d+(?:\.\d+)*)\.?\s+([A-Z][^.]{2,100})$")
 RE_ART_ALONE = re.compile(r"^\s*Article\s*\(?\s*(" + NUM + r")\s*\)?\s*$")
@@ -103,16 +103,31 @@ def split_footnotes(lines):
     """Pull footnotes (bare number line followed by text) out of a page. Returns (body, {num: text})."""
     body, notes = [], {}
     i, n = 0, len(lines)
+    # left margin of the page: some PDFs are laid out with a wide margin (the number of a footnote then stands at indent 10, not 2)
+    margin = min((indent_of(x) for x in lines if x.strip() and not is_noise(x)), default=0)
     while i < n:
         ln = lines[i]
         mi = RE_INLINE_FN.match(ln)
-        if mi and re.search(r"\b(as per|amended|added|replaced|repealed)\b", mi.group(2)):
+        if mi and re.search(r"\b(as per|amended|added|replaced|repealed|transitional provisions?)\b", mi.group(2)):
             base_ind = indent_of(ln)
             parts = [mi.group(2).strip()]
             j = i + 1
             while j < n and lines[j].strip() and indent_of(lines[j]) >= base_ind and not RE_INLINE_FN.match(lines[j]):
                 parts.append(lines[j].strip())
                 j += 1
+            if " ".join(parts).rstrip().endswith(":"):
+                # a note that quotes a provision ("... includes the following transitional provision:") goes on over blank lines, in numbered paragraphs
+                k = j
+                while k < n:
+                    t = lines[k].strip()
+                    if not t:
+                        k += 1
+                        continue
+                    if is_noise(lines[k]) or RE_INLINE_FN.match(lines[k]) or indent_of(lines[k]) < base_ind or re.fullmatch(r"\d{1,2}", t):
+                        break
+                    parts.append(t)
+                    k += 1
+                    j = k
             # a footnote can continue after a blank line (text split across the page bottom)
             k = j
             while k < n and not lines[k].strip():
@@ -125,12 +140,12 @@ def split_footnotes(lines):
             notes[mi.group(1)] = re.sub(r"\s+", " ", " ".join(parts))
             i = j
             continue
-        if re.fullmatch(r"\d{1,2}", ln.strip()) and indent_of(ln) < 6 and i + 1 < n and lines[i + 1].strip() \
-                and indent_of(lines[i + 1]) < 8 and not re.fullmatch(r"\d{1,2}", lines[i + 1].strip()):
+        if re.fullmatch(r"\d{1,2}", ln.strip()) and indent_of(ln) - margin < 6 and i + 1 < n and lines[i + 1].strip() \
+                and indent_of(lines[i + 1]) - margin < 8 and not re.fullmatch(r"\d{1,2}", lines[i + 1].strip()):
             num = ln.strip()
             j = i + 1
             parts = []
-            while j < n and lines[j].strip() and not (re.fullmatch(r"\d{1,2}", lines[j].strip()) and indent_of(lines[j]) < 6):
+            while j < n and lines[j].strip() and not (re.fullmatch(r"\d{1,2}", lines[j].strip()) and indent_of(lines[j]) - margin < 6):
                 parts.append(lines[j].strip())
                 j += 1
             notes[num] = re.sub(r"\s+", " ", " ".join(parts))
@@ -557,6 +572,13 @@ class Parser:
                 label_override = "Article " + mw.group(1)
             elif mb:
                 num, title = mb.group(1) + " bis", mb.group(2).strip()
+                # wrapped title ("... Revenues" / "and Penalties 33")
+                j = i + 1
+                while j < n and L[j].strip() and indent_of(L[j]) < 20 and not title.endswith((".", ":", ";")) \
+                        and len(L[j].strip()) < 70 and L[j].strip()[:1].islower() and not marker_of(L[j].strip()):
+                    title += " " + L[j].strip()
+                    j += 1
+                i = j - 1
             elif mba:
                 num, title = mba.group(1) + " bis", (mba.group(2) or "")
             elif mo and i + 1 < n:

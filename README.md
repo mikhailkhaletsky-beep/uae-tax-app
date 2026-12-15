@@ -68,6 +68,11 @@ paragraph above. A definition whose meaning is split into sub-items ("Means any 
 inside its row (`(term, text, note, items)` after `attach_notes`), so the next definitions are still recognised. Two-column tables of
 definitions (term | meaning, as in Cabinet Decision 142 of 2024) are read by column; a term that wraps onto several lines stays whole.
 
+Footnotes (`split_footnotes`) are found by their text ("... amended as per ...", "... includes the following transitional provision:"),
+or as a bare number above the text; the left margin of each page is measured first, because some PDFs are set with a wide margin.
+A note that quotes a provision goes on over blank lines in numbered paragraphs. Headings "Article 4 (bis) - Title" (a title that wraps onto the
+next line is joined) become their own article "4 bis".
+
 ## Add a new edition of an FTA guide
 
 1. Put the new PDF in `sources/pdf/` under its own key (for example `CTGTGR1-2026_EN-FTA.pdf`), keeping the old file, and add its address to `sources/urls.json`.

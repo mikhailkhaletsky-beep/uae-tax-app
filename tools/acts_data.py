@@ -355,11 +355,17 @@ ACTS = [
         title="Federal Decree-Law No. 28 of 2022 on Tax Procedures",
         topics=["Penalties and procedures"], status="in_force", status_label="In force (as amended)",
         issued="2022-09-30", effective="2023-03-01",
-        editions=[dict(id="mof-2026", label="Consolidated text including Federal Decree-Laws No. 17 of 2024 and No. 17 of 2025, Ministry of Finance",
-                       short="MOF consolidated, 29 Nov 2025", date="2025-11-29", src="R-02_EN-MOF", ar="R-02_AR-UAELEG", ar_publisher="UAE Legislation portal (uaelegislation.gov.ae), consolidated text of January 2026", current=True, publisher="Ministry of Finance")],
+        editions=[
+            dict(id="mof-2026-12", label="Consolidated text including Federal Decree-Laws No. 17 of 2024, No. 17 of 2025 and No. 15 of 2026, Ministry of Finance",
+                 short="MOF consolidated, Dec 2026", date="2026-12-11", src="R-02_EN-MOF-2026-12", current=True, publisher="Ministry of Finance",
+                 note="This edition reflects Federal Decree-Law No. 15 of 2026 (issued 2 Oct 2026, in force from 10 Nov 2026). The Arabic consolidated text for this edition has not been loaded yet; the Arabic text prevails."),
+            dict(id="mof-2026", label="Consolidated text including Federal Decree-Laws No. 17 of 2024 and No. 17 of 2025, Ministry of Finance",
+                 short="MOF consolidated, 29 Nov 2025", date="2025-11-29", src="R-02_EN-MOF", ar="R-02_AR-UAELEG", ar_publisher="UAE Legislation portal (uaelegislation.gov.ae), consolidated text of January 2026", current=False, publisher="Ministry of Finance"),
+        ],
         history=[
             dict(date="2024-10-30", text="Amended by Federal Decree-Law No. 17 of 2024 (issued 30 Sep 2024)", ref=None),
             dict(date="2026-01-01", text="Amended by Federal Decree-Law No. 17 of 2025 (issued 1 Oct 2025)", ref=None),
+            dict(date="2026-11-10", text="Amended by Federal Decree-Law No. 15 of 2026 (issued 2 Oct 2026)", ref=None),
         ],
     ),
 ]
